@@ -1,0 +1,146 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:6.0
+    container_name: pre-mongodb-prod
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-password}
+    networks:
+      - pre-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pre-backend-prod
+    restart: always
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - MONGODB_URI=mongodb://${MONGO_USERNAME:-admin}:${MONGO_PASSWORD:-password}@mongodb:27017/paymentengine?authSource=admin
+      - JWT_SECRET=${JWT_SECRET:-your_jwt_secret_here}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-your_encryption_key_here}
+      - PORT=5000
+      - HOST=0.0.0.0
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - AI_SERVICE_URL=http://ai-service:8000
+      - FX_SERVICE_URL=http://fx-services:4001
+      - KYC_AML_SERVICE_URL=http://kyc-aml-service:5005
+      - PAYMENT_GATEWAY_URL=http://payment-gateways:4000
+    depends_on:
+      - mongodb
+    volumes:
+      - ./backend/logs:/app/logs
+    networks:
+      - pre-network
+
+  # Frontend Web App
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: pre-frontend-prod
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - VITE_API_URL=http://localhost:5000
+    depends_on:
+      - backend
+    networks:
+      - pre-network
+
+  # AI Service
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: pre-ai-service-prod
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - PYTHONPATH=/app
+    volumes:
+      - ./ai-service:/app
+    networks:
+      - pre-network
+
+  # FX Services
+  fx-services:
+    build:
+      context: ./fx-services
+      dockerfile: Dockerfile
+    container_name: pre-fx-services-prod
+    restart: always
+    ports:
+      - "4001:4001"
+    environment:
+      - NODE_ENV=production
+      - FX_API_PORT=4001
+    networks:
+      - pre-network
+
+  # KYC/AML Service
+  kyc-aml-service:
+    build:
+      context: ./kyc-aml-service
+      dockerfile: Dockerfile
+    container_name: pre-kyc-aml-service-prod
+    restart: always
+    ports:
+      - "5005:5005"
+    environment:
+      - NODE_ENV=production
+      - KYC_AML_PORT=5005
+    networks:
+      - pre-network
+
+  # Payment Gateways
+  payment-gateways:
+    build:
+      context: ./payment-gateways
+      dockerfile: Dockerfile
+    container_name: pre-payment-gateways-prod
+    restart: always
+    ports:
+      - "4000:4000"
+    environment:
+      - NODE_ENV=production
+      - PAYMENT_PORT=4000
+    networks:
+      - pre-network
+
+  # Analytics Dashboard
+  analytics-dashboard:
+    build:
+      context: ./analytics-dashboard
+      dockerfile: Dockerfile
+    container_name: pre-analytics-dashboard-prod
+    restart: always
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - ANALYTICS_DASHBOARD_PORT=3001
+    networks:
+      - pre-network
+
+networks:
+  pre-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
